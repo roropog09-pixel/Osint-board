@@ -79,8 +79,8 @@ figcaption{font-size:9px;color:var(--mute)}
 const $ = id => document.getElementById(id);
 const view = $('view'), world = $('world'), sheet = $('sheet'), bar = $('bar');
 
-/* 🔽 ЗАМЕНИ НА СВОЙ URL ВОРКЕРА */
-const PROXY = "https://YOUR-WORKER.workers.dev/?url=";
+/* Твой прокси */
+const PROXY = "https://osint.heartroza-46.workers.dev/?url=";
 
 const P = {
   undo:'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10',
@@ -342,7 +342,6 @@ function setMode(m){
   el('button', 'Отмена', bar).onclick = () => { sel.clear(); setMode(''); render(); };
 }
 
-/* 🔽 ВСЕ ЗАПРОСЫ ЧЕРЕЗ ПРОКСИ */
 async function get(url){
   const r = await fetch(PROXY + encodeURIComponent(url), {
     signal: AbortSignal.timeout(20000)
@@ -462,8 +461,6 @@ function menu(n){
   row('Удалить', remove).style.color = '#f0726f';
 }
 
-/* ====== ПАНЕЛЬ И КНОПКИ ====== */
-
 $('plus').onclick = () => {
   setMode('');
   open('Добавить');
@@ -529,8 +526,6 @@ $('file').onchange = async e => {
 
 $('undo').onclick = () => step(-1);
 $('redo').onclick = () => step(1);
-
-/* ====== ЖЕСТЫ ====== */
 
 const two = () => {
   const [a, b] = [...pts.values()];
