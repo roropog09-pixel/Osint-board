@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Доска связей</title>
+<style>
+:root{color-scheme:dark;--bg:#141519;--bar:#1b1c21;--sheet:#222329;--tile:#2b2d35;--line:#32343d;--text:#eef0f5;--mute:#8f93a1;--acc:#7294e0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header,nav{background:var(--bar);display:flex;align-items:center;flex:none}
+header{padding:10px 8px 10px 18px;border-bottom:1px solid var(--line)}
+header b{flex:1;font-size:19px}
+header button{padding:8px 12px}
+button:disabled{opacity:.3}
+nav{justify-content:space-around;border-top:1px solid var(--line);padding:6px}
+nav button{display:grid;justify-items:center;gap:3px;color:var(--mute);min-width:64px;font-size:12px}
+nav .on{color:var(--acc)}
+nav #plus{width:62px;height:62px;min-width:62px;place-content:center;border-radius:50%;background:var(--acc);color:#fff;margin-top:-30px;box-shadow:0 6px 20px #7294e066}
+#view{flex:1;position:relative;overflow:hidden;touch-action:none;background-image:radial-gradient(#33353f 1.4px,transparent 1.5px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#world{position:absolute;transform-origin:0 0}
+#world>svg{position:absolute;overflow:visible;width:1px;height:1px}
+.edge{fill:none;stroke:#a9adba;stroke-width:1.2;stroke-dasharray:5 4}
+.node{position:absolute;padding:8px 10px;border:1px solid transparent;border-radius:10px;white-space:nowrap}
+.card,.map{background:var(--sheet);border-color:var(--line);box-shadow:0 8px 24px #0006}
+.card{width:300px;display:grid;grid-template-columns:96px 1fr;gap:5px 10px;padding:14px;white-space:normal;overflow-wrap:anywhere}
+.card b{grid-column:1/-1}
+.card span:nth-of-type(odd){color:var(--mute)}
+.map{width:290px;white-space:normal;overflow-wrap:anywhere}
+.map>div{margin-top:7px}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+figure{margin:0}
+figure img{width:100%;height:80px;object-fit:cover;border-radius:6px;display:block;pointer-events:none}
+figcaption{font-size:9px;color:var(--mute)}
+.map iframe{width:268px;height:180px;border:0;border-radius:8px;pointer-events:none;display:block}
+.node.sel{border-color:var(--acc);box-shadow:0 0 0 3px #7294e055}
+.node.dim{opacity:.15}
+.node small{display:block;grid-column:1/-1;color:var(--mute);font-size:11px;margin-top:3px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:75%;overflow:auto;background:var(--sheet);border-radius:22px 22px 0 0;border-top:1px solid var(--line);padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
+#sheet[hidden],#bar[hidden]{display:none}
+#sheet h3{margin:6px 0 12px}
+#sheet .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#sheet .grid button{display:grid;justify-items:center;gap:10px;background:var(--tile);border-radius:18px;padding:24px}
+#sheet .row{display:block;width:100%;text-align:left;padding:14px 8px;border-radius:10px}
+#sheet .row:active{background:var(--acc)}
+#sheet small{display:block;color:var(--mute);padding:14px 8px 4px;border-top:1px solid var(--line);margin-top:6px}
+#bar{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--sheet);border:1px solid var(--acc);border-radius:12px;padding:6px 10px}
+#bar input{flex:1;min-width:0;background:none;border:0;color:var(--text);font:inherit;padding:8px;outline:0}
+#bar span{flex:1}
+</style>
+</head>
+<body>
+
+<header>
+  <b>Проект №2</b>
+  <button id="undo" aria-label="Отменить"></button>
+  <button id="redo" aria-label="Вернуть"></button>
+</header>
+
+<main id="view">
+  <div id="world"></div>
+  <div id="bar" hidden></div>
+</main>
+
+<nav>
+  <button id="link"></button>
+  <button id="select"></button>
+  <button id="plus" aria-label="Добавить"></button>
+  <button id="search"></button>
+  <button id="more"></button>
+</nav>
+
+<div id="sheet" hidden></div>
+<input type="file" id="file" accept=".json" hidden>
+
+<script>
+const $ = id => document.getElementById(id);
+const view = $('view'), world = $('world'), sheet = $('sheet'), bar = $('bar');
+
+/* 🔽 ЗАМЕНИ НА СВОЙ URL ВОРКЕРА */
+const PROXY = "https://YOUR-WORKER.workers.dev/?url=";
+
+const P = {
+  undo:'M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10',
+  redo:'m15 7 5 5-5 5M20 12H9a5 5 0 0 0 0 10',
+  link:'M10 8H7a4 4 0 0 0 0 8h3M14 8h3a4 4 0 0 1 0 8h-3M9 12h6',
+  select:'m3 6 2 2 3-4M11 6h10M3 13l2 2 3-4M11 13h10M11 19h10',
+  plus:'M12 5v14M5 12h14',
+  search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5',
+  more:'M5 12h.1M12 12h.1M19 12h.1',
+  text:'M5 5h14M12 5v14',
+  card:'M4 4h16v16H4z',
+  map:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
+  draw:'M4 20l1-5L16 4l4 4L9 19z'
+};
+const icon = k => `<svg class="i" viewBox="0 0 24 24"><path d="${P[k]}"/></svg>`;
+for (const [id, t] of [['undo'],['redo'],['link','Связать'],['select','Выбрать'],['plus'],['search','Поиск'],['more','Ещё']])
+  $(id).innerHTML = icon(id) + (t || '');
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+let S = {
+  nodes: [
+    { id:'r', x:20, y:260, type:'text', text:'example.com' },
+    { id:'a', x:200, y:240, type:'text', text:'8.8.8.8' }
+  ],
+  edges: [['r','a']]
+};
+
+try { S = JSON.parse(localStorage.getItem('board')) || S; } catch {}
+
+let hist = [JSON.stringify(S)], at = 0, pan = { x:0, y:0 }, z = 1;
+let sel = new Set(), mode = '', query = '', drag = null, hold, pinch, pts = new Map();
+
+const by = id => S.nodes.find(n => n.id === id);
+function store(){ try{ localStorage.setItem('board', JSON.stringify(S)); }catch{} }
+function commit(){ hist = hist.slice(0, at+1); hist.push(JSON.stringify(S)); at++; store(); render(); }
+function step(d){ if(!hist[at+d]) return; at += d; S = JSON.parse(hist[at]); sel.clear(); store(); render(); }
+
+function el(tag, text, parent){
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  parent && parent.append(e);
+  return e;
+}
+
+function render(){
+  world.innerHTML = '<svg></svg>';
+  const E = {};
+
+  for (const n of S.nodes){
+    const d = E[n.id] = el('div', null, world);
+    d.className = 'node ' + n.type + (sel.has(n.id) ? ' sel' : '');
+    d.dataset.id = n.id;
+    d.style.left = n.x + 'px';
+    d.style.top = n.y + 'px';
+
+    if (n.type === 'text') d.append(n.text);
+
+    if (n.type === 'card'){
+      el('b', n.text, d);
+      (n.rows || []).flat().forEach(v => el('span', v ?? 'нет данных', d));
+    }
+
+    if (n.type === 'map'){
+      el('b', n.text, d);
+      const f = el('iframe', null, d);
+      f.src = `https://www.openstreetmap.org/export/embed.html?bbox=${n.lon-0.003}%2C${n.lat-0.002}%2C${n.lon+0.003}%2C${n.lat+0.002}&layer=mapnik&marker=${n.lat}%2C${n.lon}`;
+      if (n.address) el('div', n.address, d);
+      el('div', (+n.lat).toFixed(6) + ', ' + (+n.lon).toFixed(6), d);
+      const g = el('div', null, d);
+      g.className = 'photos';
+      for (const p of n.photos || []){
+        const src = p.url || (key() && `https://places.googleapis.com/v1/${p.name}/media?maxWidthPx=300&key=${encodeURIComponent(key())}`);
+        if (!src) continue;
+        const c = el('figure', null, g), i = el('img', null, c);
+        i.src = src;
+        i.draggable = false;
+        el('figcaption', p.by || '', c);
+      }
+      if (!g.children.length) el('div', 'Фото не найдены', g);
+    }
+
+    if (n.type === 'draw'){
+      d.innerHTML = `<svg width="${n.w}" height="${n.h}" style="display:block;overflow:visible"><polyline points="${n.pts.map(p=>p.map(Number).join())}" fill="none" stroke="#7294e0" stroke-width="3" stroke-linecap="round"/></svg>`;
+    }
+
+    const meta = [n.note, n.src && 'Источник: ' + n.src, n.conf && 'Достоверность: ' + n.conf].filter(Boolean);
+    if (meta.length) el('small', meta.join(' · '), d);
+
+    if (query && !d.textContent.toLowerCase().includes(query)) d.classList.add('dim');
+  }
+
+  lines(E);
+  apply();
+  $('undo').disabled = !at;
+  $('redo').disabled = at >= hist.length - 1;
+}
+
+function lines(E){
+  const s = world.firstChild;
+  E = E || Object.fromEntries([...world.querySelectorAll('.node')].map(d => [d.dataset.id, d]));
+  s.innerHTML = S.edges.map(([i, j]) => {
+    const a = E[i], b = E[j];
+    if (!a || !b) return '';
+    const x = a.offsetLeft + a.offsetWidth, y = a.offsetTop + a.offsetHeight / 2;
+    const X = b.offsetLeft, Y = b.offsetTop + b.offsetHeight / 2;
+    const m = (x + X) / 2;
+    return `<path class="edge" d="M${x} ${y}C${m} ${y} ${m} ${Y} ${X} ${Y}"/>`;
+  }).join('');
+}
+
+function apply(){
+  world.style.transform = `translate(${pan.x}px,${pan.y}px) scale(${z})`;
+  view.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
+  view.style.backgroundSize = `${28 * z}px ${28 * z}px`;
+}
+
+const toWorld = (cx, cy) => {
+  const r = view.getBoundingClientRect();
+  return [(cx - r.left - pan.x) / z, (cy - r.top - pan.y) / z];
+};
+
+function zoom(k, cx, cy){
+  const r = view.getBoundingClientRect();
+  const x = cx - r.left, y = cy - r.top;
+  const nz = Math.min(2.5, Math.max(.2, z * k));
+  pan.x = x - (x - pan.x) * nz / z;
+  pan.y = y - (y - pan.y) * nz / z;
+  z = nz;
+  apply();
+}
+
+function fit(){
+  const d = [...world.querySelectorAll('.node')];
+  if (!d.length) return;
+  const x = Math.min(...d.map(e => e.offsetLeft));
+  const y = Math.min(...d.map(e => e.offsetTop));
+  const w = Math.max(...d.map(e => e.offsetLeft + e.offsetWidth)) - x;
+  const h = Math.max(...d.map(e => e.offsetTop + e.offsetHeight)) - y;
+  z = Math.min(1.2, (view.clientWidth - 32) / w, (view.clientHeight - 32) / h);
+  pan = { x: (view.clientWidth - w * z) / 2 - x * z, y: (view.clientHeight - h * z) / 2 - y * z };
+  apply();
+}
+
+const key = () => { try{ return localStorage.getItem('gkey') || ''; }catch{ return ''; } };
+
+async function google(q){
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': key(),
+      'X-Goog-FieldMask': 'places.formattedAddress,places.location,places.photos'
+    },
+    body: JSON.stringify({ textQuery: q, languageCode: 'ru' })
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error?.message || 'Ошибка Google ' + r.status);
+  const p = d.places?.[0];
+  if (!p) throw new Error('Место не найдено');
+  return {
+    address: p.formattedAddress,
+    lat: p.location.latitude,
+    lon: p.location.longitude,
+    photos: (p.photos || []).slice(0, 4).map(f => ({ name: f.name, by: f.authorAttributions?.[0]?.displayName }))
+  };
+}
+
+async function free(q){
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ru&q=' + encodeURIComponent(q));
+  if (!r.ok) throw new Error('Поиск адреса ответил ошибкой ' + r.status);
+  const [p] = await r.json();
+  if (!p) throw new Error('Место не найдено');
+
+  let photos = [];
+  try{
+    const c = await (await fetch(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=${p.lat}|${p.lon}&ggsradius=500&ggslimit=4&ggsnamespace=6&prop=imageinfo&iiprop=url|user&iiurlwidth=300`)).json();
+    photos = Object.values(c.query?.pages || {}).map(x => ({ url: x.imageinfo[0].thumburl, by: x.imageinfo[0].user }));
+  }catch{}
+
+  return { address: p.display_name, lat: +p.lat, lon: +p.lon, photos };
+}
+
+async function place(q){
+  if (!q) return;
+  open('Ищу: ' + q);
+  try{
+    const p = await (key() ? google : free)(q);
+    close();
+    add({ type:'map', text:q, ...p });
+    fit();
+  }catch(e){
+    open('Не получилось');
+    el('div', e.name === 'TypeError'
+      ? 'Запрос не прошёл. Проверьте интернет и откройте файл в Chrome'
+      : e.message, sheet);
+    row('Закрыть', close);
+  }
+}
+
+function close(){ sheet.hidden = true; }
+function open(title){ sheet.innerHTML = ''; sheet.hidden = false; el('h3', title, sheet); }
+function row(label, fn, parent = sheet){
+  const b = el('button', label, parent);
+  b.className = 'row';
+  b.onclick = () => { close(); fn(); };
+  return b;
+}
+
+function ask(label, value, done){
+  bar.innerHTML = '';
+  bar.hidden = false;
+  const i = el('input', null, bar);
+  i.placeholder = label;
+  i.value = value || '';
+  const ok = el('button', 'Готово', bar);
+  ok.onclick = () => { bar.hidden = true; done(i.value.trim()); };
+  i.onkeydown = e => e.key === 'Enter' && ok.click();
+  i.focus();
+}
+
+function add(o){
+  const [x, y] = toWorld(view.getBoundingClientRect().left + 40, view.getBoundingClientRect().top + 90);
+  const n = { id: uid(), x, y, ...o };
+  S.nodes.push(n);
+  sel = new Set([n.id]);
+  commit();
+  return n;
+}
+
+function remove(){
+  S.nodes = S.nodes.filter(n => !sel.has(n.id));
+  S.edges = S.edges.filter(e => !sel.has(e[0]) && !sel.has(e[1]));
+  sel.clear();
+  setMode('');
+  commit();
+}
+
+function setMode(m){
+  mode = m;
+  ['link','select'].forEach(k => $(k).classList.toggle('on', m === k));
+  bar.hidden = true;
+  if (!m) return;
+  bar.hidden = false;
+  bar.innerHTML = '';
+  el('span', {link:'Нажмите два блока по очереди', select:'Отмечайте блоки', draw:'Рисуйте пальцем'}[m], bar);
+
+  if (m === 'select'){
+    el('button', 'Кластер', bar).onclick = () => {
+      const ids = [...sel];
+      if (ids.length < 2) return;
+      setMode('');
+      const c = add({ type:'text', text:'Кластер' });
+      ids.forEach(i => S.edges.push([c.id, i]));
+      commit();
+    };
+    el('button', 'Удалить', bar).onclick = remove;
+  }
+  el('button', 'Отмена', bar).onclick = () => { sel.clear(); setMode(''); render(); };
+}
+
+/* 🔽 ВСЕ ЗАПРОСЫ ЧЕРЕЗ ПРОКСИ */
+async function get(url){
+  const r = await fetch(PROXY + encodeURIComponent(url), {
+    signal: AbortSignal.timeout(20000)
+  });
+  if (r.status === 404) throw new Error('Ничего не найдено');
+  if (!r.ok) throw new Error('Сервис ответил ошибкой ' + r.status);
+  return r.json();
+}
+
+const list = a => (a && a.length) ? a.join(', ') : 'нет данных';
+const yes = v => v === undefined ? 'нет данных' : v ? 'да' : 'нет';
+
+async function shodan(ip){
+  const d = await get('https://internetdb.shodan.io/' + ip);
+  return [['Порты', list(d.ports)], ['Имена', list(d.hostnames)], ['Теги', list(d.tags)], ['CVE', list(d.vulns)]];
+}
+
+async function geo(ip){
+  const d = await get('https://ipwho.is/' + ip);
+  if (!d.success) throw new Error(d.message);
+  return [['Страна', d.country], ['Город', d.city], ['Провайдер', d.connection?.isp], ['ASN', d.connection?.asn]];
+}
+
+async function vpn(ip){
+  const d = await get('https://api.ipapi.is/?q=' + ip);
+  return [['VPN', yes(d.is_vpn)], ['Прокси', yes(d.is_proxy)], ['Tor', yes(d.is_tor)], ['Хостинг', yes(d.is_datacenter)]];
+}
+
+async function whois(h){
+  const d = await get('https://rdap.org/domain/' + h);
+  const rows = (d.events || []).map(e => [e.eventAction, (e.eventDate || '').slice(0, 10)]);
+  return [['Статус', list(d.status)], ['NS', list((d.nameservers || []).map(x => x.ldhName))], ...rows];
+}
+
+async function dns(h){
+  return Promise.all(['A','AAAA','MX','NS','TXT'].map(async t => {
+    const d = await get(`https://dns.google/resolve?name=${h}&type=${t}`);
+    return [t, list((d.Answer || []).map(x => x.data))];
+  }));
+}
+
+async function subs(h){
+  const d = await get(`https://api.certspotter.com/v1/issuances?domain=${h}&include_subdomains=true&expand=dns_names`);
+  const names = [...new Set(d.flatMap(x => x.dns_names))];
+  return [['Найдено в первой выдаче', names.length], ...names.slice(0, 30).map((x, i) => [i + 1, x])];
+}
+
+async function run(id, title, fn, q){
+  const from = by(id);
+  const low = Math.max(...[...world.querySelectorAll('.node')].map(d => d.offsetTop + d.offsetHeight));
+
+  const n = {
+    id: uid(),
+    x: from.x,
+    y: low + 40,
+    type: 'card',
+    text: title + ': ' + q,
+    rows: [['Статус', 'загрузка…']]
+  };
+
+  S.nodes.push(n);
+  S.edges.push([id, n.id]);
+  render();
+  fit();
+
+  let rows;
+  try{ rows = await fn(q); }
+  catch(e){
+    rows = [['Ошибка', e.name === 'TypeError'
+      ? 'Запрос заблокирован: нет сети, предпросмотр или сервис не пускает браузер'
+      : e.message]];
+  }
+
+  const t = by(n.id);
+  if (!t) return;
+  t.rows = rows;
+  commit();
+  fit();
+}
+
+function menu(n){
+  sel = new Set([n.id]);
+  render();
+  open('Блок');
+
+  const text = [n.text, ...(n.rows || []).flat()].join(' ');
+  const ip = (text.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/) || [])[0];
+  const host = (text.match(/(?:[a-z0-9-]+\.)+[a-z]{2,}/i) || [])[0];
+
+  const set = (k, label) => row(label, () => ask(label, n[k], v => { if (v || k !== 'text'){ n[k] = v; commit(); } }));
+  if (n.type !== 'draw') set('text', 'Изменить текст');
+  set('note', 'Комментарий');
+  set('src', 'Источник данных');
+
+  row('Достоверность: ' + (n.conf || 'не задана'), () => {
+    n.conf = { 'низкая':'средняя', 'средняя':'высокая', 'высокая':'' }[n.conf] ?? 'низкая';
+    commit();
+  });
+
+  const look = (label, fn, q) => row(label, () => run(n.id, label, fn, q));
+
+  if (ip){
+    el('small', 'IP-адрес ' + ip, sheet);
+    look('Shodan и порты', shodan, ip);
+    look('Геолокация и провайдер', geo, ip);
+    look('VPN, прокси, Tor, хостинг', vpn, ip);
+  }
+
+  if (host){
+    el('small', 'Домен ' + host, sheet);
+    look('WHOIS', whois, host);
+    look('DNS-записи', dns, host);
+    look('Поддомены', subs, host);
+  }
+
+  el('small', '', sheet);
+  row('Удалить', remove).style.color = '#f0726f';
+}
+
+/* ====== ПАНЕЛЬ И КНОПКИ ====== */
+
+$('plus').onclick = () => {
+  setMode('');
+  open('Добавить');
+  const g = el('div', null, sheet);
+  g.className = 'grid';
+
+  for (const [k, t, fn] of [
+    ['text', 'Текст', () => ask('Текст', '', v => v && add({ type:'text', text:v }))],
+    ['card', 'Карточка', () => ask('Название карточки', '', v => v && add({ type:'card', text:v, rows:[] }))],
+    ['map', 'Карта', () => ask('Адрес или место: улица Ленина, Москва', '', place)],
+    ['draw', 'Рисунок', () => setMode('draw')]
+  ]){
+    const b = el('button', null, g);
+    b.innerHTML = icon(k) + t;
+    b.onclick = () => { close(); fn(); };
+  }
+};
+
+$('link').onclick = () => { sel.clear(); setMode(mode === 'link' ? '' : 'link'); render(); };
+$('select').onclick = () => { sel.clear(); setMode(mode === 'select' ? '' : 'select'); render(); };
+
+$('search').onclick = () => {
+  setMode('');
+  ask('Найти на доске', query, v => { query = v.toLowerCase(); render(); });
+};
+
+$('more').onclick = () => {
+  open('Ещё');
+
+  row('Показать всю доску', fit);
+
+  row('Скачать проект (JSON)', () => {
+    const a = el('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type:'application/json' }));
+    a.download = 'project.json';
+    a.click();
+  });
+
+  row('Ключ Google Maps (для фото из Google)', () =>
+    ask('Вставьте API-ключ', key(), v => { try{ localStorage.setItem('gkey', v); }catch{} render(); }));
+
+  row('Открыть проект', () => $('file').click());
+
+  row('Очистить доску (можно отменить)', () => {
+    S = { nodes: [], edges: [] };
+    sel.clear();
+    commit();
+  });
+};
+
+$('file').onchange = async e => {
+  try{
+    const d = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(d.nodes) || !Array.isArray(d.edges)) throw 0;
+    S = d;
+    commit();
+    fit();
+  }catch{
+    open('Это не файл проекта');
+  }
+  e.target.value = '';
+};
+
+$('undo').onclick = () => step(-1);
+$('redo').onclick = () => step(1);
+
+/* ====== ЖЕСТЫ ====== */
+
+const two = () => {
+  const [a, b] = [...pts.values()];
+  return { d: Math.hypot(a[0]-b[0], a[1]-b[1]) || 1, x: (a[0]+b[0])/2, y: (a[1]+b[1])/2 };
+};
+
+view.onpointerdown = e => {
+  if (bar.contains(e.target)) return;
+  close();
+  view.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+
+  if (pts.size === 2){
+    clearTimeout(hold);
+    drag = null;
+    pinch = two();
+    return;
+  }
+
+  if (mode === 'draw'){
+    drag = { pts: [toWorld(e.clientX, e.clientY)] };
+    return;
+  }
+
+  const d = e.target.closest('.node');
+  const n = d && by(d.dataset.id);
+  drag = { n, d, x:e.clientX, y:e.clientY, ox:n?n.x:pan.x, oy:n?n.y:pan.y };
+
+  if (n && !mode) hold = setTimeout(() => { drag = null; menu(n); }, 500);
+};
+
+view.onpointermove = e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+
+  if (pts.size === 2 && pinch){
+    const p = two();
+    pan.x += p.x - pinch.x;
+    pan.y += p.y - pinch.y;
+    zoom(p.d / pinch.d, p.x, p.y);
+    pinch = p;
+    return;
+  }
+
+  if (!drag) return;
+
+  if (drag.pts){
+    drag.pts.push(toWorld(e.clientX, e.clientY));
+    let s = world.querySelector('#tmp');
+    if (!s){
+      world.firstChild.insertAdjacentHTML('beforeend', '<polyline id="tmp" fill="none" stroke="#7294e0" stroke-width="3"/>');
+      s = world.querySelector('#tmp');
+    }
+    s.setAttribute('points', drag.pts.join(' '));
+    return;
+  }
+
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+  drag.moved = true;
+  clearTimeout(hold);
+
+  if (drag.n){
+    drag.n.x = drag.ox + dx / z;
+    drag.n.y = drag.oy + dy / z;
+    drag.d.style.left = drag.n.x + 'px';
+    drag.d.style.top = drag.n.y + 'px';
+    lines();
+  } else {
+    pan = { x: drag.ox + dx, y: drag.oy + dy };
+    apply();
+  }
+};
+
+view.onpointerup = view.onpointercancel = e => {
+  clearTimeout(hold);
+  pts.delete(e.pointerId);
+  pinch = null;
+
+  const g = drag;
+  drag = null;
+  if (!g) return;
+
+  if (g.pts){
+    const xs = g.pts.map(p => p[0]), ys = g.pts.map(p => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    setMode('');
+    if (g.pts.length > 1){
+      S.nodes.push({
+        id: uid(),
+        type: 'draw',
+        x,
+        y,
+        w: Math.max(...xs) - x,
+        h: Math.max(...ys) - y,
+        pts: g.pts.map(p => [p[0] - x, p[1] - y])
+      });
+      commit();
+    } else render();
+    return;
+  }
+
+  if (!g.n) return;
+  if (g.moved){ commit(); return; }
+
+  const id = g.n.id;
+  if (mode === 'link'){
+    const [first] = sel;
+    if (first && first !== id){
+      S.edges.push([first, id]);
+      sel.clear();
+      setMode('');
+      commit();
+      return;
+    }
+    sel = new Set([id]);
+  } else if (mode === 'select'){
+    sel.has(id) ? sel.delete(id) : sel.add(id);
+  } else {
+    sel = new Set([id]);
+  }
+
+  render();
+};
+
+view.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom(e.deltaY < 0 ? 1.1 : 1/1.1, e.clientX, e.clientY);
+}, { passive: false });
+
+view.oncontextmenu = e => e.preventDefault();
+
+render();
+</script>
+</body>
+</html>
