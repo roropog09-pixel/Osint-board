@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Доска связей</title>
 <style>
-:root{color-scheme:dark;--bg:#141519;--bar:#1b1c21;--sheet:#222329;--tile:#2b2d35;--line:#32343d;--text:#eef0f5;--mute:#8f93a1;--acc:#7294e0;--ok:#2ecc71;--warn:#ffa502}
+:root{color-scheme:dark;--bg:#141519;--bar:#1b1c21;--sheet:#222329;--tile:#2b2d35;--line:#32343d;--text:#eef0f5;--mute:#8f93a1;--acc:#7294e0;--ok:#2ecc71}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:14px system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-header,nav{background:var(--bar);display:flex;align-items:center;flex:none}
+header,nav{background:var(--bar);display:flex;align-items:center;flex:none;position:relative;z-index:20}
 header{padding:10px 8px 10px 18px;border-bottom:1px solid var(--line)}
 header b{flex:1;font-size:19px}
 header button{padding:8px 12px}
@@ -18,12 +18,12 @@ button:disabled{opacity:.3}
 nav{justify-content:space-around;border-top:1px solid var(--line);padding:6px}
 nav button{display:grid;justify-items:center;gap:3px;color:var(--mute);min-width:64px;font-size:12px}
 nav .on{color:var(--acc)}
-nav #plus{width:62px;height:62px;min-width:62px;place-content:center;border-radius:50%;background:var(--acc);color:#fff;margin-top:-30px;box-shadow:0 6px 20px #7294e066}
-#view{flex:1;position:relative;overflow:hidden;touch-action:none;background-image:radial-gradient(#33353f 1.4px,transparent 1.5px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#world{position:absolute;transform-origin:0 0}
+nav #plus{width:62px;height:62px;min-width:62px;place-content:center;border-radius:50%;background:var(--acc);color:#fff;margin-top:-30px;box-shadow:0 6px 20px #7294e066;position:relative;z-index:30;background-image:none}
+#view{flex:1;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background-color:var(--bg);background-image:radial-gradient(#33353f 1.4px,transparent 1.5px)}
+#world{position:absolute;transform-origin:0 0;z-index:2}
 #world>svg{position:absolute;overflow:visible;width:1px;height:1px}
 .edge{fill:none;stroke:#a9adba;stroke-width:1.2;stroke-dasharray:5 4}
-.node{position:absolute;padding:8px 10px;border:1px solid transparent;border-radius:10px;white-space:nowrap}
+.node{position:absolute;padding:8px 10px;border:1px solid transparent;border-radius:10px;white-space:nowrap;z-index:3}
 .card,.map{background:var(--sheet);border-color:var(--line);box-shadow:0 8px 24px #0006}
 .card{width:320px;display:grid;grid-template-columns:110px 1fr;gap:5px 10px;padding:14px;white-space:normal;overflow-wrap:anywhere}
 .card b{grid-column:1/-1}
@@ -38,7 +38,7 @@ figcaption{font-size:9px;color:var(--mute)}
 .node.sel{border-color:var(--acc);box-shadow:0 0 0 3px #7294e055}
 .node.dim{opacity:.15}
 .node small{display:block;grid-column:1/-1;color:var(--mute);font-size:11px;margin-top:3px}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:80%;overflow:auto;background:var(--sheet);border-radius:22px 22px 0 0;border-top:1px solid var(--line);padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:80%;overflow:auto;background:var(--sheet);border-radius:22px 22px 0 0;border-top:1px solid var(--line);padding:10px 16px calc(16px + env(safe-area-inset-bottom));z-index:50}
 #sheet[hidden],#bar[hidden]{display:none}
 #sheet h3{margin:6px 0 12px}
 #sheet .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -46,7 +46,7 @@ figcaption{font-size:9px;color:var(--mute)}
 #sheet .row{display:block;width:100%;text-align:left;padding:14px 8px;border-radius:10px}
 #sheet .row:active{background:var(--acc)}
 #sheet small{display:block;color:var(--mute);padding:14px 8px 4px;border-top:1px solid var(--line);margin-top:6px}
-#bar{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--sheet);border:1px solid var(--acc);border-radius:12px;padding:6px 10px}
+#bar{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--sheet);border:1px solid var(--acc);border-radius:12px;padding:6px 10px;z-index:40}
 #bar input{flex:1;min-width:0;background:none;border:0;color:var(--text);font:inherit;padding:8px;outline:0}
 #bar span{flex:1}
 </style>
@@ -415,8 +415,9 @@ function phoneInfo(raw){
     '33':  { country:'FR', name:'France',            code:'33', region:'Франция' },
   };
 
+  const sorted = Object.entries(codes).sort((a, b) => b[0].length - a[0].length);
   let found = null;
-  for (const [code, info] of Object.entries(codes)){
+  for (const [code, info] of sorted){
     if (digits.startsWith(code)){ found = info; break; }
   }
 
@@ -426,7 +427,9 @@ function phoneInfo(raw){
     phone: p,
     digits,
     formatted: p,
-    national: found?.country === 'RU' ? '8 (' + digits.slice(1,4) + ') ' + digits.slice(4,7) + '-' + digits.slice(7,9) + '-' + digits.slice(9,11) : p,
+    national: found?.country === 'RU'
+      ? '8 (' + digits.slice(1,4) + ') ' + digits.slice(4,7) + '-' + digits.slice(7,9) + '-' + digits.slice(9,11)
+      : p,
     country: found?.country || '—',
     countryName: found?.name || 'Неизвестно',
     countryCode: found?.code || '—',
@@ -436,8 +439,8 @@ function phoneInfo(raw){
   };
 }
 
-async function phoneBase(n){
-  const info = phoneInfo(n.text);
+async function phoneBase(raw){
+  const info = phoneInfo(raw);
 
   try{
     if (info.country !== '—'){
@@ -480,26 +483,27 @@ function phoneLinks(n){
 
 async function fetchText(url){
   const r = await fetch(PROXY + encodeURIComponent(url), { signal: AbortSignal.timeout(20000) });
-  return { ok:r.ok, status:r.status, text: await r.text() };
+  return { ok: r.ok, status: r.status, text: await r.text() };
 }
 
 async function checkTelegram(digits){
-  // t.me/<number> — если редирект на профиль, значит аккаунт есть
   const url = `https://t.me/+${digits}`;
   const res = await fetchText(url);
-  const has = /tgme_page|tgme_page_title|telegram\.org/i.test(res.text) && !/Page not found/i.test(res.text);
+  const bad = /page not found|if you have telegram|this account/i.test(res.text);
+  const has = res.ok && !bad;
   return has
-    ? { service:'Telegram', status:'найден', url, note:'Открывается страница профиля' }
-    : { service:'Telegram', status:'не найден', url, note:'Профиль не найден или скрыт' };
+    ? { service:'Telegram', status:'найден', url, note:'Профиль открывается по номеру' }
+    : { service:'Telegram', status:'не найден', url, note:'Аккаунт не найден или скрыт' };
 }
 
 async function checkWhatsApp(digits){
   const url = `https://wa.me/${digits}`;
   const res = await fetchText(url);
-  const has = /wa\.me|whatsapp/i.test(res.text) && res.ok;
+  const bad = /invalid|not on whatsapp|couldn'?t find|isn'?t on whatsapp/i.test(res.text);
+  const has = res.ok && !bad;
   return has
-    ? { service:'WhatsApp', status:'найден', url, note:'Есть кнопка перехода в чат' }
-    : { service:'WhatsApp', status:'не найден', url, note:'Номер не привязан или скрыт' };
+    ? { service:'WhatsApp', status:'найден', url, note:'Номер зарегистрирован в WhatsApp' }
+    : { service:'WhatsApp', status:'не найден', url, note:'Номер не привязан к WhatsApp' };
 }
 
 async function checkVK(digits){
@@ -524,34 +528,19 @@ async function checkAccounts(n, service){
   const digits = parsePhone(n.text).replace(/\D/g, '');
   if (!digits) return;
 
-  const fns = {
-    telegram: checkTelegram,
-    whatsapp: checkWhatsApp,
-    vk:       checkVK,
-    max:      checkMax,
-  };
-
-  let results = [];
+  const fns = { telegram:checkTelegram, whatsapp:checkWhatsApp, vk:checkVK, max:checkMax };
+  const results = [];
 
   if (service === 'all'){
     for (const [k, fn] of Object.entries(fns)){
-      try{
-        const r = await fn(digits);
-        results.push(r);
-      }catch(e){
-        results.push({ service:k, status:'ошибка', note:e.message });
-      }
+      try{ results.push(await fn(digits)); }
+      catch(e){ results.push({ service:k, status:'ошибка', note:e.message }); }
     }
   } else {
-    try{
-      const r = await fns[service](digits);
-      results.push(r);
-    }catch(e){
-      results.push({ service, status:'ошибка', note:e.message });
-    }
+    try{ results.push(await fns[service](digits)); }
+    catch(e){ results.push({ service, status:'ошибка', note:e.message }); }
   }
 
-  // создаём карточки результатов
   const low = Math.max(...[...world.querySelectorAll('.node')].map(d => d.offsetTop + d.offsetHeight));
   let y = low + 40;
 
@@ -562,14 +551,7 @@ async function checkAccounts(n, service){
       ['Ссылка', r.url || '—'],
       ['Примечание', r.note || '—'],
     ];
-    const card = {
-      id: uid(),
-      x: n.x + 340,
-      y,
-      type: 'card',
-      text: 'Аккаунт: ' + r.service,
-      rows,
-    };
+    const card = { id: uid(), x: n.x + 340, y, type: 'card', text: 'Аккаунт: ' + r.service, rows };
     S.nodes.push(card);
     S.edges.push([n.id, card.id]);
     y += 150;
@@ -579,7 +561,7 @@ async function checkAccounts(n, service){
   fit();
 }
 
-/* ===== УНИВЕРСАЛЬНЫЙ ЗАПУСК КАРТОЧКИ ===== */
+/* ===== ЗАПУСК КАРТОЧКИ ===== */
 
 async function run(id, title, fn, q){
   const from = by(id);
@@ -612,13 +594,6 @@ async function run(id, title, fn, q){
   t.rows = rows;
   commit();
   fit();
-}
-
-function toast(m){
-  const d = el('div', m);
-  d.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#222329;border:1px solid #7294e0;padding:10px 16px;border-radius:10px;z-index:99;font-size:13px';
-  document.body.appendChild(d);
-  setTimeout(() => d.remove(), 1800);
 }
 
 /* ===== МЕНЮ БЛОКА ===== */
